@@ -96,10 +96,16 @@ async function torn(endpoint) {
   return result.data ?? result;
 }
 
+
 function render(data) {
-  const basic = data.basic || {};
-  const bars = data.bars || {};
-  const stats = data.battlestats || {};
+  const basicRoot = data.basic || {};
+  const basic = basicRoot.profile || basicRoot;
+
+  const barsRoot = data.bars || {};
+  const bars = barsRoot.bars || barsRoot;
+
+  const statsRoot = data.battlestats || {};
+  const stats = statsRoot.battlestats || statsRoot;
 
   const energy = bars.energy || {};
   const happy = bars.happy || {};
@@ -116,10 +122,10 @@ function render(data) {
   ).join("");
 
   const statList = [
-    ["Strength",stats.strength],
-    ["Defense",stats.defense],
-    ["Speed",stats.speed],
-    ["Dexterity",stats.dexterity]
+    ["Strength",stats.strength?.value],
+    ["Defense",stats.defense?.value],
+    ["Speed",stats.speed?.value],
+    ["Dexterity",stats.dexterity?.value]
   ];
 
   $("stats").innerHTML = statList.map(([name,value]) =>
