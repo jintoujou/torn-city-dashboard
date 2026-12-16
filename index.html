@@ -1,0 +1,181 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Torn City Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#0b1120;color:#edf3ff;font:15px system-ui}
+main{max-width:850px;margin:auto}
+h1{font-size:25px}
+.card{background:#172338;border:1px solid #30415b;border-radius:14px;padding:17px;margin:13px 0}
+input,button{padding:13px;border-radius:9px;border:1px solid #40516b;font:inherit}
+input{width:100%;background:#0b1424;color:white;margin:10px 0}
+button{background:#16734c;color:white;font-weight:bold}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.metric{background:#0e192b;padding:13px;border-radius:10px}
+.metric small{color:#9eb0c9}
+.metric b{display:block;font-size:20px;margin-top:5px;overflow-wrap:anywhere}
+.muted{color:#9eb0c9;font-size:13px}
+#status{white-space:pre-wrap;color:#67dda0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>⚡ Torn City Dashboard</h1>
+<p class="muted">Kişisel hesap analiz paneli · Read Only</p>
+
+<section class="card">
+<h3>🔐 Torn API bağlantısı</h3>
+<p class="muted">Anahtar yalnızca bu açık sayfanın belleğinde tutulur. GitHub'a kaydedilmez.</p>
+<input id="key" type="password" placeholder="Torn API Key">
+<button id="connect">Bağlan ve verileri getir</button>
+<p id="status">Bağlantı bekleniyor.</p>
+</section>
+
+<section class="card">
+<h3>👤 Hesap özeti</h3>
+<div class="grid" id="basic">
+<div class="metric"><small>Oyuncu</small><b>—</b></div>
+<div class="metric"><small>Seviye</small><b>—</b></div>
+<div class="metric"><small>Energy</small><b>—</b></div>
+<div class="metric"><small>Happy</small><b>—</b></div>
+</div>
+</section>
+
+<section class="card">
+<h3>💪 Savaş statları</h3>
+<div class="grid" id="stats">
+<div class="metric">Strength<b>—</b></div>
+<div class="metric">Defense<b>—</b></div>
+<div class="metric">Speed<b>—</b></div>
+<div class="metric">Dexterity<b>—</b></div>
+</div>
+</section>
+
+<section class="card">
+<h3>📦 API yanıtı</h3>
+<pre id="raw">Henüz veri alınmadı.</pre>
+</section>
+
+<p class="muted">Bu uygulama yalnızca veri okur. Oyun içinde işlem yapmaz. Anahtarını asla GitHub'a ekleme.</p>
+</main>
+
+<script>
+let apiKey = "";
+
+const $ = id => document.getElementById(id);
+const number = x => x == null ? "—" : Number(x).toLocaleString("tr-TR");
+
+async function torn(endpoint) {
+  const response = await fetch(
+    "https://api.torn.com/v2/" + endpoint,
+    {
+      headers: {
+        "Authorization": "ApiKey " + apiKey,
+        "Accept": "application/json"
+      },
+      cache: "no-store"
+    }
+  );
+
+  const result = await response.json();
+
+  if (!response.ok || result.error) {
+    throw new Error(
+      result.error?.error ||
+      result.error?.message ||
+      "HTTP " + response.status
+    );
+  }
+
+  return result.data ?? result;
+}
+
+function render(data) {
+  const basic = data.basic || {};
+  const bars = data.bars || {};
+  const stats = data.battlestats || {};
+
+  const energy = bars.energy || {};
+  const happy = bars.happy || {};
+
+  const cards = [
+    ["Oyuncu", basic.name || "—"],
+    ["Seviye", number(basic.level)],
+    ["Energy", number(energy.current) + " / " + number(energy.maximum)],
+    ["Happy", number(happy.current)]
+  ];
+
+  $("basic").innerHTML = cards.map(([name,value]) =>
+    `<div class="metric"><small>${name}</small><b>${value}</b></div>`
+  ).join("");
+
+  const statList = [
+    ["Strength",stats.strength],
+    ["Defense",stats.defense],
+    ["Speed",stats.speed],
+    ["Dexterity",stats.dexterity]
+  ];
+
+  $("stats").innerHTML = statList.map(([name,value]) =>
+    `<div class="metric"><small>${name}</small><b>${number(value)}</b></div>`
+  ).join("");
+
+  $("raw").textContent = JSON.stringify(data,null,2);
+}
+
+$("connect").addEventListener("click",async()=>{
+  apiKey = $("key").value.trim();
+
+  if (!apiKey) {
+    $("status").textContent = "API anahtarı girilmedi.";
+    return;
+  }
+
+  $("connect").disabled = true;
+  $("status").textContent = "Torn API bağlantısı kuruluyor...";
+
+  try {
+    const results = await Promise.allSettled([
+      torn("user/basic"),
+      torn("user/bars"),
+      torn("user/battlestats")
+    ]);
+
+    const names = ["basic","bars","battlestats"];
+    const data = {};
+    const errors = [];
+
+    results.forEach((result,index)=>{
+      if(result.status === "fulfilled") {
+        data[names[index]] = result.value;
+      } else {
+        errors.push(names[index] + ": " + result.reason.message);
+      }
+    });
+
+    if (!Object.keys(data).length) {
+      throw new Error(errors.join("\n"));
+    }
+
+    render(data);
+
+    $("status").textContent =
+      errors.length
+      ? "Kısmi bağlantı. Eksik veriler:\n" + errors.join("\n")
+      : "✓ Bağlantı başarılı! Veriler alındı.";
+
+  } catch(error) {
+    $("status").textContent = "Hata: " + error.message;
+  } finally {
+    $("connect").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
